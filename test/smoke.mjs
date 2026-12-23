@@ -458,11 +458,12 @@ const tests = {
     assert.ok(await page.locator(`#sky .hid.on[data-for="${hidden}"]`).count() > 0);
     // The tick still makes no nodes.
     await page.evaluate(() => {
-      window.skyObserver = new MutationObserver(() => {});
+      window.skyMutations = 0;
+      window.skyObserver = new MutationObserver((records) => { window.skyMutations += records.length; });
       window.skyObserver.observe(document.querySelector('#sky'), { childList: true, subtree: true });
     });
     await page.clock.fastForward(2500);
-    assert.equal(await page.evaluate(() => window.skyObserver.takeRecords().length), 0);
+    assert.equal(await page.evaluate(() => window.skyMutations + window.skyObserver.takeRecords().length), 0);
     assert.deepEqual(errors, []);
   },
 
