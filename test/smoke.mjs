@@ -380,6 +380,35 @@ const tests = {
     assert.deepEqual(errors, []);
   },
 
+  async 'a plane crossing south between refreshes stays drawn'(browser) {
+    // 20,000 ft, 6 km south and 1.2 km west, flying east at 450 kt: it crosses the S seam in a
+    // few seconds, well before the next refresh, starting too far from it to have a copy.
+    const south = (lat, lon) => ({ now: Date.now(), ac: [{
+      ...airliner(lat, lon, 'UAL7', 'a00007'), lat: lat - 6 / 111.195, lon: lon - 1.2 / (111.195 * Math.cos(lat * Math.PI / 180)), gs: 450, track: 90,
+    }] });
+    const { page, errors } = await open(browser, { stanford: south, clock: true, viewport: { width: 1440, height: 900 } });
+    await page.waitForSelector('#sky g[data-hex="a00007"]');
+    await page.evaluate(() => {
+      window.skyMutations = 0;
+      window.skyObserver = new MutationObserver((records) => { window.skyMutations += records.length; });
+      window.skyObserver.observe(document.querySelector('#sky'), { childList: true });
+    });
+    const W = await page.evaluate(() => document.querySelector('#sky').viewBox.baseVal.width);
+    const xs = () => page.evaluate(() => [...document.querySelectorAll('#sky g[data-hex="a00007"]')].map((g) => parseFloat(g.style.transform.slice(10))));
+    const start = await xs();
+    assert.ok(start.length === 1 && start[0] > 24 && start[0] < W - 24, 'it starts with one copy, away from the seam');
+    let rebuilds = 0;
+    for (let s = 1; s <= 8; s++) {
+      await page.clock.fastForward(1000);
+      const now = await xs();
+      assert.ok(now.some((x) => x >= 0 && x <= W), `drawn inside the strip at ${s} s (x = ${now.join(', ')})`);
+      rebuilds += await page.evaluate(() => { const n = window.skyMutations + window.skyObserver.takeRecords().length; window.skyMutations = 0; return n ? 1 : 0; });
+    }
+    assert.ok((await xs()).some((x) => x > W * 7 / 8), 'it ended up past the seam, at the right edge');
+    assert.equal(rebuilds, 1, 'only the tick where it wraps rebuilds the chart');
+    assert.deepEqual(errors, []);
+  },
+
   async 'reduced motion turns off transitions'(browser) {
     const { page, errors } = await open(browser, { media: { reducedMotion: 'reduce' } });
     await page.waitForSelector('#sky [data-hex="a00001"]');
