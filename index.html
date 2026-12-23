@@ -9,8 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=B612+Mono&display=swap" rel="stylesheet">
 <style>
-/* Design tokens (docs/redesign-2026-11.md §4): light by day, dark at night or when the OS asks.
-   JS-drawn SVG uses var(--token) too. */
+/* Design tokens (docs/redesign-2026-11.md §4): light by day, dark at night or when the OS asks. */
 :root {
   color-scheme: light;
   --bg: #F3F5F7;
@@ -67,7 +66,7 @@ a:hover { text-decoration-color: currentColor; }
   text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
 }
 .status.error { color: var(--error); }
-/* Live and error carry an 8px square before the text; the colour is in the word too. */
+/* Live and error carry an 8px square; the word carries the colour too. */
 .status.live::before, .status.error::before {
   content: ''; display: inline-block; width: 8px; height: 8px; margin-right: var(--s2); background: var(--visible);
 }
@@ -79,7 +78,7 @@ select, button {
 }
 select option { background: var(--raised); color: var(--text); }
 button { cursor: pointer; }
-/* Hover and focus: colour and opacity over 120 ms. Nothing scales (§4.4). */
+/* Hover and focus: colour and opacity, 120 ms; nothing scales. */
 a, select, button { transition: color .12s, background-color .12s, border-color .12s, text-decoration-color .12s, opacity .12s; }
 select:hover, button:hover { border-color: var(--muted); }
 :focus-visible { outline: 2px solid var(--visible); outline-offset: 2px; }
@@ -87,7 +86,7 @@ select:hover, button:hover { border-color: var(--muted); }
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* Shell: header bar, main, footer. Content and chrome share one 1600px column. */
+/* Shell: header, main, footer, in one 1600px column. */
 .bar {
   display: flex; align-items: center; gap: var(--s4); min-height: 56px;
   padding: 0 max(var(--gutter), calc((100% - 1600px) / 2 + var(--gutter)));
@@ -238,7 +237,7 @@ const PLACES = [
   { id: 'KSFO', label: 'San Francisco International (SFO)', title: 'SFO', lat: 37.619806, lon: -122.374821 },
   { id: 'KSJC', label: 'San Jose International (SJC)', title: 'San Jose Airport', lat: 37.362452, lon: -121.929188 },
 ];
-// ICAO airline prefixes seen around the Bay Area, plus common long-haul carriers.
+// ICAO airline prefixes: Bay Area, plus common long-haul carriers.
 const AIRLINES = {
   AAL: 'American Airlines', AAR: 'Asiana Airlines', AAY: 'Allegiant Air', ABX: 'ABX Air', ACA: 'Air Canada',
   AFR: 'Air France', AIC: 'Air India', AMX: 'Aeromexico', ANA: 'All Nippon Airways', ANZ: 'Air New Zealand',
@@ -407,7 +406,7 @@ function enrich(a, nowMs, fetchedAt) {
   }, fetchedAt);
 }
 
-// Where a plane is at atMs: moved on along its track, speed and climb, unless already stale.
+// Where a plane is at atMs: moved on along its track and climb, unless stale.
 function locate(p, atMs) {
   p.since = p.age + Math.max(0, (atMs - p.fetchedAt) / 1000);
   p.moved = !p.onGround && p.gs != null && p.track != null && p.age <= STALE_S;
@@ -650,7 +649,7 @@ function buildChart() {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.replaceChildren();
   const crisp = (y) => Math.round(y) + 0.5;
-  // Every x a point is drawn at: near S it is drawn again one turn away, so it's never cut in half.
+  // Every x a point is drawn at: near S, again one turn away, so it's never cut in half.
   const xsOf = (x) => {
     const out = [x];
     const lo = mobile ? 0 : -24, hi = mobile ? W : W + 24;
@@ -817,11 +816,11 @@ function buildChart() {
 // After 30 s without fresh data the planes fade; the frame stays.
 const fadeStale = () => pano.classList.toggle('stale', !!(state.error && state.updatedAt && Date.now() - state.updatedAt > 30000));
 
-// The 1 s tick: transforms and line ends only; no new nodes, no measuring.
+// The 1 s tick: transforms and line ends only, unless a plane wraps past S.
 function moveChart() {
   if (!view) return;
   fadeStale();
-  const { Y, scale } = view;
+  const { Y, scale, W } = view, inside = new Map();
   view.marks.forEach((m) => {
     const p = m.p, dx = turn(p.brg - m.brg) * scale;
     if (m.kind === 'soon') {
@@ -831,10 +830,13 @@ function moveChart() {
     const dy = Y(p.el) - m.y;
     m.el.style.transform = place(m.x + dx, m.y + dy, m.kind === 'dot' ? 0 : heading(view, p, p.lat, p.lon, p.ftNow, p.brg, p.el));
     m.labels.forEach((t) => { t.style.transform = place(dx, dy); });
+    inside.set(p.hex, inside.get(p.hex) || (m.x + dx >= 0 && m.x + dx <= W));
   });
+  // A plane that crossed S with no copy left in the strip: redraw.
+  if ([...inside.values()].includes(false)) buildChart();
 }
 
-// On a phone the strip scrolls; bring the selected plane (or north, at first) to the middle.
+// On a phone, scroll the selected plane (or north, at first) to the middle.
 let centred;
 function centreSelected() {
   if (!matchMedia('(max-width: 639px)').matches || centred === state.selected) return;
@@ -880,7 +882,7 @@ function renderHead() {
   const sub = para('sub', [nameOf(p), typeOf(p), altitudeText(p)].join(' · '));
   if (p.see.ok) sub.append(' · ', make('span', 'label', grade(p.see)));
 }
-// Where to look for a plane you can see now, or for one coming into view; otherwise why not.
+// Where to look for a plane visible now or coming into view; else why not.
 function answerText(p) {
   if (p.see.ok) return p.el >= 75 ? 'Look straight up' : `Look ${compass16(p.brg)}, ${Math.round(p.el)}° up`;
   const n = state.next.find((s) => s.p.hex === p.hex);
@@ -1123,7 +1125,7 @@ function moonAt(date, lat, lon) {
   return { name: 'Moon', ...sky, lit: (1 - Math.cos(elong)) / 2 };
 }
 
-// Can you see it? Empty means yes; otherwise why not. Estimates, like the plane cutoffs.
+// Can you see it? Empty means yes; else why not. Estimates.
 function bodyWhy(b, sun) {
   if (b.el < 0) return 'Below the horizon.';
   if (b.el < MIN_EL) return `Too low. Under ${MIN_EL}° up, it's usually behind trees and roofs.`;
@@ -1142,7 +1144,7 @@ function skyBodies(date) {
   list.forEach((b) => { b.why = bodyWhy(b, sun); b.ok = !b.why; });
   return list;
 }
-// A little way from a body toward the sun, so a lit side can face the right way.
+// A little way from a body toward the sun, to face the lit side.
 function towardSun(b, sun) {
   const v = (az, el) => [cosd(el) * sind(az), cosd(el) * cosd(az), sind(el)];
   const p = mix(v(b.az, b.el), v(sun.az, sun.el), 0.02);

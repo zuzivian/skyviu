@@ -85,5 +85,6 @@ run the proxy and smoke tests (`npm test`); CI runs them on every push and PR.
 - `render()` rebuilds the head, card, Now and Next lists on every data update (10 s). Anything
   interactive inside them needs a `data-focus` key, or keyboard focus is lost.
 - Between updates only `moveChart()` runs: it moves what `buildChart()` made and must not add
-  nodes or measure text (a smoke test checks). Plane visibility (`p.see`) is judged only in
-  `render()`. A plane that crosses the S edge between updates can leave the strip until the next one.
+  nodes or measure text (a smoke test checks), except on the tick where a plane crosses the S
+  edge with no copy left in the strip: that tick calls `buildChart()`. Plane visibility (`p.see`)
+  is judged only in `render()`.
