@@ -19,6 +19,14 @@ function airliner(lat, lon, flight, hex, elDeg = 60) {
   };
 }
 const planeNear = (lat, lon, flight, hex) => ({ now: Date.now(), ac: [airliner(lat, lon, flight, hex)] });
+// An airliner at 20,000 ft, `km` away on bearing `brg`, flying `track` at `gs` kt.
+function at(lat, lon, flight, hex, brg, km, track, gs = 450) {
+  const r = brg * Math.PI / 180;
+  return {
+    ...airliner(lat, lon, flight, hex), lat: lat + km * Math.cos(r) / 111.195,
+    lon: lon + km * Math.sin(r) / (111.195 * Math.cos(lat * Math.PI / 180)), track, gs,
+  };
+}
 
 async function open(browser, { holdFirstStanford = 0, holdSjc = 0, failStanford = () => false, clock = false, stanford = planeNear, query = '', initScript, viewport, media } = {}) {
   const page = await browser.newPage(viewport ? { viewport } : {});
@@ -423,6 +431,38 @@ const tests = {
     await page.waitForFunction(() => document.querySelectorAll('#now button').length >= 20);
     const nodes = await page.evaluate(() => document.querySelectorAll('#sky *').length);
     assert.ok(nodes <= 400, `${nodes} nodes in #sky`);
+    assert.deepEqual(errors, []);
+  },
+
+  async 'crowded labels are nudged or hidden, never overlapping'(browser) {
+    // 2 visible and 3 soon planes, all within 6° ENE; the soon ones come into view close together.
+    const crowd = (lat, lon) => ({ now: Date.now(), ac: [
+      at(lat, lon, 'UAL10', 'a00010', 70, 20, 0, 300), at(lat, lon, 'UAL11', 'a00011', 73, 22, 0, 300),
+      at(lat, lon, 'UAL12', 'a00012', 69, 45, 250), at(lat, lon, 'UAL13', 'a00013', 71, 52, 250), at(lat, lon, 'UAL14', 'a00014', 73, 60, 250),
+    ] });
+    const { page, errors } = await open(browser, { stanford: crowd, clock: true, viewport: { width: 1440, height: 900 } });
+    await page.waitForFunction(() => document.querySelectorAll('#now button').length === 2 && document.querySelectorAll('#next button').length === 3);
+    const boxes = await page.evaluate(() => [...document.querySelectorAll('#sky .planes text:not(.hid)')].map((t) => {
+      const b = t.getBBox();
+      return { s: t.textContent, x: b.x, y: b.y, w: b.width, h: b.height };
+    }));
+    assert.ok(boxes.some((b) => b.s === 'UAL10') && boxes.some((b) => /min/.test(b.s)), 'the selected and a soon label are shown');
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        assert.ok(!(a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y), `${a.s} overlaps ${b.s}`);
+      }
+    }
+    // A hidden label shows while its plane is hovered.
+    const hidden = await page.getAttribute('#sky .hid', 'data-for');
+    await page.dispatchEvent(`#sky g[data-hex="${hidden}"]`, 'pointerover');
+    assert.ok(await page.locator(`#sky .hid.on[data-for="${hidden}"]`).count() > 0);
+    // The tick still makes no nodes.
+    await page.evaluate(() => {
+      window.skyObserver = new MutationObserver(() => {});
+      window.skyObserver.observe(document.querySelector('#sky'), { childList: true, subtree: true });
+    });
+    await page.clock.fastForward(2500);
+    assert.equal(await page.evaluate(() => window.skyObserver.takeRecords().length), 0);
     assert.deepEqual(errors, []);
   },
 

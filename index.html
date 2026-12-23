@@ -125,6 +125,7 @@ svg#sky { display: block; width: 100%; height: auto; touch-action: pan-x pan-y; 
 #sky .planes > * { transition: transform 1s linear; }
 #sky [data-hex] { cursor: pointer; }
 #sky .ring { transition: opacity .15s ease-out; }
+#sky .hid:not(.on) { opacity: 0; }
 /* After 30 s without fresh data the planes fade; the frame stays. */
 .pano.stale .planes { opacity: .5; }
 @media (max-width: 639px) {
@@ -603,7 +604,7 @@ function svgEl(tag, attrs, text) {
   return e;
 }
 
-// Label widths, measured on a canvas (no layout), cached by plane and callsign. Only buildChart() measures.
+// Label widths, measured on a canvas and cached. Only buildChart() measures.
 const widths = new Map();
 const measurer = document.createElement('canvas').getContext('2d');
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => widths.clear());
@@ -634,7 +635,7 @@ function heading(v, p, lat, lon, ft, brg, el) {
 
 // The horizon panorama (docs/redesign-2026-11.md §5.3). buildChart() makes every node, on
 // render(), resize and selection; moveChart() only moves them, each second.
-let view = null;    // { W, X, Y, scale, marks }: marks are the moving nodes and where they were drawn
+let view = null;    // { W, X, Y, scale, marks }
 let ringFor;        // the plane whose selection ring has already faded in
 function buildChart() {
   const mobile = matchMedia('(max-width: 639px)').matches;
@@ -726,8 +727,7 @@ function buildChart() {
     });
   });
 
-  // Planes share one layer, so stale data fades them without the frame. v.marks keeps each
-  // moving node and where it was drawn.
+  // Planes share one layer, so stale data fades them without the frame.
   const planes = svgEl('g', { class: 'planes' });
   g.append(planes);
   const add = (el, p, kind, x, y, brg, a) => {
@@ -788,31 +788,27 @@ function buildChart() {
   rings.forEach((r) => { getComputedStyle(r).opacity; r.style.opacity = 1; });
   ringFor = state.selected;
 
-  // Labels, selected then easiest first; one that overlaps a placed label is dropped.
+  // Labels: selected, visible by size, soon. On overlap, nudge up to 2 lines or hide till hover.
   const placed = [];
-  drawn.sort((a, b) => isSel(b) - isSel(a) || byEase(a.p, b.p)).forEach((m) => {
+  drawn.sort((a, b) => isSel(b) - isSel(a) || KIND_ORDER[b.kind] - KIND_ORDER[a.kind] || b.size - a.size).forEach((m) => {
     const sel = isSel(m);
     const name = m.p.callsign || m.p.raw.r || m.p.hex.toUpperCase();
     const nameW = textWidth(name, 13, false, sel ? 700 : 400, 0, m.p.hex);
     const tag = m.kind === 'soon' ? `${minutes(m.n.t)} min` : '';
     const tagW = tag ? textWidth(tag.toUpperCase(), 12, true, 400, 0.96) : 0;
-    const y = Y(m.el);
     const half = Math.max(m.size / 2, sel ? m.size : 0);
+    const blockW = (tag ? tagW + 6 : 0) + nameW;
     xsOf(X(m.brg)).forEach((x, i) => {
       const own = copies.get(m.p.hex)[i].labels;
-      const blockW = (tag ? tagW + 6 : 0) + nameW;
       const right = x + half + 6 + blockW <= W - 4;
+      const x0 = right ? x + half + 6 : x - half - 6 - blockW;
       // The tag sits next to the glyph, the callsign beyond it.
-      const tagX = right ? x + half + 6 : x - half - 6 - tagW;
-      const nameX = tag ? (right ? tagX + tagW + 6 : tagX - 6 - nameW) : (right ? x + half + 6 : x - half - 6 - nameW);
-      const label = (lx, ly, attrs, s) => { const t = svgEl('text', { x: fix(lx), y: fix(ly), 'pointer-events': 'none', ...attrs }, s); planes.append(t); own.push(t); };
-      if (tag) {
-        placed.push({ x: tagX, y: y - 8, w: tagW, h: 14 });
-        label(tagX, y + 4, { fill: 'var(--soon)', class: 't-lab' }, tag);
-      }
-      const box = { x: nameX - 2, y: y - 9, w: nameW + 4, h: 16 };
-      if (!sel && placed.some((b) => overlaps(b, box))) return;
-      placed.push(box);
+      const tagX = right ? x0 : x0 + nameW + 6, nameX = tag && right ? x0 + tagW + 6 : x0;
+      const dy = [0, -16, 16, -32, 32].find((d) => !placed.some((b) => overlaps(b, { x: x0 - 2, y: Y(m.el) + d - 9, w: blockW + 4, h: 16 })));
+      const hid = dy == null && !sel, y = Y(m.el) + (dy || 0);
+      if (!hid) placed.push({ x: x0 - 2, y: y - 9, w: blockW + 4, h: 16 });
+      const label = (lx, ly, attrs, s) => { const t = svgEl('text', { x: fix(lx), y: fix(ly), 'pointer-events': 'none', ...attrs }, s); if (hid) { t.classList.add('hid'); t.dataset.for = m.p.hex; } planes.append(t); own.push(t); };
+      if (tag) label(tagX, y + 4, { fill: 'var(--soon)', class: 't-lab' }, tag);
       label(nameX, y + 4.5, { fill: text, class: sel ? 't-cs sel' : 't-cs' }, name);
     });
   });
@@ -821,8 +817,7 @@ function buildChart() {
 // After 30 s without fresh data the planes fade; the frame stays.
 const fadeStale = () => pano.classList.toggle('stale', !!(state.error && state.updatedAt && Date.now() - state.updatedAt > 30000));
 
-// The 1 s tick: transforms and line ends only; no new nodes, no measuring. A soon plane waits
-// at its entry point while its line follows the plane.
+// The 1 s tick: transforms and line ends only; no new nodes, no measuring.
 function moveChart() {
   if (!view) return;
   fadeStale();
@@ -1178,6 +1173,10 @@ function select(hex) {
 svg.addEventListener('click', (e) => {
   const g = e.target.closest('[data-hex]');
   if (g) select(g.getAttribute('data-hex'));
+});
+svg.addEventListener('pointerover', (e) => {
+  const h = e.target.closest('[data-hex]')?.dataset.hex;
+  svg.querySelectorAll('.hid').forEach((t) => t.classList.toggle('on', t.dataset.for === h));
 });
 ['now', 'next'].forEach((id) => $(id).addEventListener('click', (e) => {
   const b = e.target.closest('button[data-hex]');
