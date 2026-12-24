@@ -496,6 +496,51 @@ const tests = {
     assert.deepEqual(errors, []);
   },
 
+  async 'on a phone the elevation labels stay put while the strip scrolls'(browser) {
+    // No planes, so the strip centres on north.
+    const { page, errors } = await open(browser, { stanford: () => ({ now: Date.now(), ac: [] }), viewport: { width: 390, height: 844 } });
+    await page.waitForFunction(() => document.querySelector('.pano').scrollLeft > 0 && /^Live/.test(document.querySelector('#status').textContent));
+    const look = () => page.evaluate(() => {
+      const names = ['overhead', '60°', '30°', '10° · tree line'];
+      const sky = document.querySelector('#sky').getBoundingClientRect();
+      const lines = [...document.querySelectorAll('#sky line[x1="0"]')].map((l) => l.getBoundingClientRect().top - sky.top);
+      return {
+        labels: [...document.querySelectorAll('main svg text')].filter((t) => names.includes(t.textContent)).map((t) => {
+          const b = t.getBoundingClientRect();
+          return { s: t.textContent, left: b.left, right: b.right, base: t.getScreenCTM().f + +t.getAttribute('y') - sky.top };
+        }),
+        lines: lines.sort((a, b) => a - b),
+        page: [document.documentElement.scrollWidth, document.documentElement.clientWidth],
+      };
+    });
+    const north = await look();
+    assert.deepEqual(north.labels.map((l) => l.s).sort(), ['10° · tree line', '30°', '60°', 'overhead'], 'each label shows once');
+    for (const l of north.labels) assert.ok(l.left >= 0 && l.right <= 390, `${l.s} is on screen (${l.left} to ${l.right})`);
+    // Each label sits about 6 px above its gridline; overhead has no line, it is at the top.
+    const base = (s) => north.labels.find((l) => l.s === s).base;
+    ['60°', '30°', '10° · tree line'].forEach((s, i) => {
+      const gap = north.lines[i] - base(s);
+      assert.ok(gap >= 5 && gap <= 8, `${s} is ${gap} px above its line`);
+    });
+    assert.ok(Math.abs(base('overhead') - 16) <= 1, 'overhead is at the top');
+    assert.ok(north.page[0] <= north.page[1], 'no horizontal page scroll');
+    for (const left of [0, 570]) {
+      await page.evaluate((x) => { document.querySelector('.pano').scrollLeft = x; }, left);
+      assert.equal(await page.evaluate(() => document.querySelector('.pano').scrollLeft), left);
+      assert.deepEqual((await look()).labels, north.labels, `labels have not moved at ${left} px`);
+    }
+    // Touches over a label reach the strip.
+    assert.ok(await page.evaluate(() => {
+      const b = document.querySelector('#elev text').getBoundingClientRect();
+      return !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2).closest('.pano');
+    }));
+    // On a wide window they go back into the chart.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForFunction(() => document.querySelectorAll('#elev text').length === 0);
+    assert.equal((await look()).labels.length, 4);
+    assert.deepEqual(errors, []);
+  },
+
   async 'keyboard path, focus ring and labels'(browser) {
     const { page, errors } = await open(browser, { viewport: { width: 1440, height: 900 } });
     await page.waitForSelector('#now button[data-hex="a00001"]');

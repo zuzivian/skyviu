@@ -69,6 +69,11 @@ run the proxy and smoke tests (`npm test`); CI runs them on every push and PR.
     works. `index.html` is 61,289 bytes raw (22,502 gzip): the script and style bodies lost one
     indent level, `TYPES` is grouped by maker, and comments were shortened (#54).
 
+- 2026-12-24:
+  - On phones the elevation labels go in `#elev`, a fixed layer under the scrolling strip, so they
+    stay on screen (#62). Plane labels get a background-coloured outline there so they read over
+    it. Desktop still draws them in `#sky`. Some comments were shortened to stay in the size budget.
+
 ## Next
 - CI runs twice on a PR branch (push and pull_request). Cheap, but `push: branches: [main]`
   would halve it if Nat prefers.

@@ -66,7 +66,7 @@ a:hover { text-decoration-color: currentColor; }
   text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
 }
 .status.error { color: var(--error); }
-/* Live and error carry an 8px square; the word carries the colour too. */
+/* Live and error carry an 8px square. */
 .status.live::before, .status.error::before {
   content: ''; display: inline-block; width: 8px; height: 8px; margin-right: var(--s2); background: var(--visible);
 }
@@ -78,7 +78,7 @@ select, button {
 }
 select option { background: var(--raised); color: var(--text); }
 button { cursor: pointer; }
-/* Hover and focus: colour and opacity, 120 ms; nothing scales. */
+/* Hover and focus: 120 ms. */
 a, select, button { transition: color .12s, background-color .12s, border-color .12s, text-decoration-color .12s, opacity .12s; }
 select:hover, button:hover { border-color: var(--muted); }
 :focus-visible { outline: 2px solid var(--visible); outline-offset: 2px; }
@@ -86,7 +86,7 @@ select:hover, button:hover { border-color: var(--muted); }
   * { transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* Shell: header, main, footer, in one 1600px column. */
+/* Shell: one 1600px column. */
 .bar {
   display: flex; align-items: center; gap: var(--s4); min-height: 56px;
   padding: 0 max(var(--gutter), calc((100% - 1600px) / 2 + var(--gutter)));
@@ -106,7 +106,7 @@ footer { margin: 0; padding: var(--s4) max(var(--gutter), calc((100% - 1600px) /
   main { padding-top: var(--s4); }
 }
 
-/* The answer: where to look, then what it is. */
+/* The answer. */
 .head { margin: 0 0 var(--s5); }
 .head .answer { font: 700 var(--fs-answer)/var(--lh-answer) var(--font-text); letter-spacing: -.01em; margin: 0 0 var(--s2); }
 .head .sub { font: 400 var(--fs-lead)/var(--lh-lead) var(--font-text); color: var(--muted); margin: 0; }
@@ -114,32 +114,35 @@ footer { margin: 0; padding: var(--s4) max(var(--gutter), calc((100% - 1600px) /
 
 /* The panorama (§5.3). On a phone the 960px strip scrolls sideways. */
 .pano { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+/* A phone's elevation labels: fixed, and under the strip so planes win. */
+#elev { position: absolute; left: 0; height: 280px; pointer-events: none; }
 svg#sky { display: block; width: 100%; height: auto; touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
-#sky text { font: 400 11px/1 var(--font-text); }
-#sky .t-lab, #sky .t-cmp { font: 400 12px/1 var(--font-data); letter-spacing: .08em; }
-#sky .t-lab { text-transform: uppercase; }
+svg text { font: 400 11px/1 var(--font-text); }
+svg .t-lab, svg .t-cmp { font: 400 12px/1 var(--font-data); letter-spacing: .08em; }
+svg .t-lab { text-transform: uppercase; }
 #sky .t-cs { font-size: 13px; }
 #sky .t-cs.sel { font-weight: 700; }
-/* Planes glide between the 1 s ticks; a new selection ring fades in. */
+/* Planes glide between ticks. */
 #sky .planes > * { transition: transform 1s linear; }
 #sky [data-hex] { cursor: pointer; }
 #sky .ring { transition: opacity .15s ease-out; }
 #sky .hid:not(.on) { opacity: 0; }
-/* After 30 s without fresh data the planes fade; the frame stays. */
+/* Stale data: the planes fade. */
 .pano.stale .planes { opacity: .5; }
 @media (max-width: 639px) {
-  .pano { margin: 0 calc(-1 * var(--gutter)); }
+  .pano { margin: 0 calc(-1 * var(--gutter)); position: relative; }
   svg#sky { width: 960px; }
+  #sky .planes text { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 }
 
-/* Below the panorama: the timeline, then the plane and how it decides. */
+/* Below the panorama. */
 .lower { display: grid; grid-template-columns: 3fr 2fr; gap: var(--s7); align-items: start; margin-top: var(--s5); }
 .lower > * { min-width: 0; }
 @media (max-width: 899px) { .lower { grid-template-columns: 1fr; } }
 h2 { margin: 0 0 var(--s3); }
 h3 { margin: var(--s5) 0 var(--s2); }
 
-/* "In your sky": visible rows, then soon rows, as one list. */
+/* "In your sky": visible, then soon. */
 ol.rows { list-style: none; margin: 0; padding: 0; }
 ol.rows li.label { padding: var(--s3) 0; border-top: 1px solid var(--line); }
 #next { border-bottom: 1px solid var(--line); }
@@ -164,7 +167,7 @@ ol.rows button[aria-current="true"] .who { font-weight: 700; }
   ol.rows .grade:empty { display: none; }
 }
 
-/* This plane, then how it decides, as plain sections. */
+/* This plane, then how it decides. */
 .card dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); align-items: baseline; margin: 0 0 var(--s4); }
 .card dd { margin: 0; }
 @media (max-width: 639px) {
@@ -187,6 +190,7 @@ ol.rows button[aria-current="true"] .who { font-weight: 700; }
   <h1 id="title">Planes you can see from Stanford</h1>
   <div id="head" class="head"><noscript><p class="answer">skyviu needs JavaScript to fetch live plane positions.</p></noscript></div>
 
+  <svg id="elev" aria-hidden="true"></svg>
   <div class="pano" tabindex="0" aria-label="Horizon, scroll sideways">
     <svg id="sky" role="img" aria-label="Horizon view. The list below has every plane."></svg>
   </div>
@@ -330,7 +334,7 @@ const state = {
   heard: false,            // any answer, good or bad, has come back since the page opened
 };
 
-// ---------- geometry ----------
+// --- geometry ---
 function geo(obs, lat, lon) {
   const p1 = rad(obs.lat), p2 = rad(lat), dl = rad(lon - obs.lon);
   const a = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
@@ -389,7 +393,7 @@ function glyphSize(arcmin) {
   return Math.max(14, Math.min(28, 10 + arcmin * 0.8));
 }
 
-// ---------- data ----------
+// --- data ---
 function enrich(a, nowMs, fetchedAt) {
   // Some aircraft on a runway report a small altitude, not "ground": slow and low is ground.
   const onGround = a.alt_baro === 'ground' ||
@@ -495,7 +499,7 @@ function schedule() {
   }
 }
 
-// ---------- naming ----------
+// --- naming ---
 function nameOf(p) {
   const cs = p.callsign;
   const m = cs.match(/^([A-Z]{3})(\d[0-9A-Z]*)$/);
@@ -526,7 +530,7 @@ function motionText(p) {
   return `${p.altFt != null ? fmt(p.altFt) + ' ft' : 'Altitude unknown'}, ${v}${dir}.`;
 }
 
-// ---------- rendering ----------
+// --- rendering ---
 const seeable = () => state.aircraft.filter((p) => p.see.ok);
 
 function render() {
@@ -659,15 +663,17 @@ function buildChart() {
   const line = 'var(--line)', muted = 'var(--muted)', text = 'var(--text)';
   const g = svgEl('g', {});
   svg.append(g);
+  $('elev').replaceChildren();
+  const labels = mobile ? $('elev') : g;
 
   // The 0–10° band, mostly behind trees and roofs.
   g.append(svgEl('rect', { x: 0, y: fix(Y(10)), width: W, height: fix(bottom - Y(10)), fill: 'var(--below)' }));
   [[10, '10° · tree line'], [30, '30°'], [60, '60°']].forEach(([e, label]) => {
     const y = crisp(Y(e));
     g.append(svgEl('line', { x1: 0, y1: y, x2: W, y2: y, stroke: line, ...(e === 10 ? { 'stroke-dasharray': '2 4' } : {}) }));
-    g.append(svgEl('text', { x: 4, y: fix(Y(e) - 6), fill: muted, class: 't-lab' }, label));
+    labels.append(svgEl('text', { x: 4, y: fix(Y(e) - 6), fill: muted, class: 't-lab' }, label));
   });
-  g.append(svgEl('text', { x: 4, y: top - 8, fill: muted, class: 't-lab' }, 'overhead'));   // uppercased by CSS
+  labels.append(svgEl('text', { x: 4, y: top - 8, fill: muted, class: 't-lab' }, 'overhead'));   // uppercased by CSS
   g.append(svgEl('line', { x1: 0, y1: crisp(bottom), x2: W, y2: crisp(bottom), stroke: muted }));
   // No data ever: the grid alone.
   fadeStale();
@@ -783,7 +789,7 @@ function buildChart() {
       return Object.assign(add(mark, m.p, m.kind, x, y, m.brg, m.angle), { path });
     }));
   });
-  // The new selection ring fades in, once (§4.4).
+  // A new ring fades in, once.
   rings.forEach((r) => { getComputedStyle(r).opacity; r.style.opacity = 1; });
   ringFor = state.selected;
 
@@ -1005,7 +1011,7 @@ function renderNext() {
     : emptyRows(state.updatedAt ? 'Nothing on course to come into view in the next 10 minutes.' : '')));
 }
 
-// ---------- the sun ----------
+// --- the sun ---
 const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mix = (a, b, k) => norm([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
 const wrap = (d) => ((d % 360) + 360) % 360;
@@ -1028,7 +1034,7 @@ function sunAt(date, lat, lon) {
   return { az, el };
 }
 
-// ---------- the Moon and planets ----------
+// --- the Moon and planets ---
 // From Paul Schlyter's "How to compute planetary positions", good to a few arcminutes.
 const sind = (x) => Math.sin(rad(x)), cosd = (x) => Math.cos(rad(x));
 const daysJ2000 = (date) => date / 864e5 + 2440587.5 - 2451543.5;   // Schlyter's day 0 is 1999 Dec 31, 0h UT
@@ -1165,7 +1171,7 @@ function moonGlyph(x, y, r, angle, lit, stroke) {
 
 function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
 
-// ---------- interaction ----------
+// --- interaction ---
 function select(hex) {
   state.selected = hex;
   state.picked = true;

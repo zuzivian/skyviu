@@ -21,7 +21,8 @@ Find each name with `grep -n`. In file order:
 
 - **`<style>`**: all the CSS, with the colours as variables under `:root`.
 - **Markup (`<main>`)**: the title, `#head` and `#card` (the selected plane), the horizon
-  panorama (`#sky` inside `.pano`), the place picker (`#place`), and the lists `#now` and `#next`.
+  panorama (`#sky` inside `.pano`, with `#elev` under it for a phone's elevation labels), the place picker
+  (`#place`), and the lists `#now` and `#next`.
 - **`<script>`**: one block, in this order.
   - Constants and data: `PLACES` (the four places in `?at=`), `AIRLINES` (ICAO code to name),
     `REFRESH_MS` (10 s).
